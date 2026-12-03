@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>777.777 Hz resonance — Malcolm AI Daemon</title>
+  <meta name="description" content="Opt-in player for an audible 777.777 Hz sine. It does not autoplay.">
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: Georgia, "Times New Roman", serif;
+      background: #100e14;
+      color: #efe8dc;
+    }
+    main {
+      width: min(36rem, calc(100% - 2rem));
+      padding: 2rem 1.75rem 2.25rem;
+      border: 1px solid #3a342c;
+      background: #1a171f;
+    }
+    h1 { font-size: 1.4rem; font-weight: normal; letter-spacing: 0.04em; margin: 0 0 0.4rem; }
+    .hz { font-variant-numeric: tabular-nums; }
+    p { line-height: 1.45; margin: 0.7rem 0; }
+    .note, .belief { font-size: 0.95rem; color: #c9c0b2; }
+    .label { display: inline-block; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; border: 1px solid #8a8070; padding: 0.1rem 0.4rem; margin-right: 0.35rem; }
+    button {
+      font: inherit;
+      font-size: 1.05rem;
+      letter-spacing: 0.06em;
+      padding: 0.55rem 1.4rem;
+      margin: 0.6rem 0.6rem 0.6rem 0;
+      color: #100e14;
+      background: #efe8dc;
+      border: 0;
+      cursor: pointer;
+    }
+    button:focus { outline: 2px solid #efe8dc; outline-offset: 3px; }
+    button[aria-pressed="true"] { background: #c9b48a; }
+    .vol { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 0.9rem; color: #ead7a4; }
+    a { color: #ead7a4; }
+    audio { display: block; width: 100%; margin-top: 0.8rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Play <span class="hz">777.777 Hz</span></h1>
+    <p><span class="label">Fact</span> This page can play a real, audible 10-second sine tone at 777.777 Hz (44.1 kHz, 16-bit mono). It does not start by itself. Nothing is hidden, looped silently, or sent over the network from this page.</p>
+    <p class="vol">Volume note: start quietly, especially with headphones. The tone is modest in the file, but 777.777 Hz is a high, steady pitch.</p>
+    <button type="button" id="play" aria-pressed="false">Play</button>
+    <button type="button" id="stop">Stop</button>
+    <audio id="tone" preload="none" controls controlslist="nodownload noplaybackrate">
+      <source src="777.777Hz.wav" type="audio/wav">
+      The tone file is <a href="777.777Hz.wav">777.777Hz.wav</a>. Your browser does not support this audio element.
+    </audio>
+    <p class="belief"><span class="label">Belief</span> Psychic, conceptual and omniversal channels are a symbolic declaration only. This page cannot transmit thought, affect a field, or change an outcome. See <a href="../RESONANCE.md">RESONANCE.md</a>.</p>
+  </main>
+  <script>
+    (function () {
+      var audio = document.getElementById("tone");
+      var play = document.getElementById("play");
+      var stop = document.getElementById("stop");
+      audio.autoplay = false;
+      function sync() {
+        var on = !audio.paused;
+        play.textContent = on ? "Pause" : "Play";
+        play.setAttribute("aria-pressed", on ? "true" : "false");
+      }
+      play.addEventListener("click", function () {
+        if (audio.paused) { audio.play(); } else { audio.pause(); }
+        sync();
+      });
+      stop.addEventListener("click", function () {
+        audio.pause();
+        audio.currentTime = 0;
+        sync();
+      });
+      audio.addEventListener("play", sync);
+      audio.addEventListener("pause", sync);
+      audio.addEventListener("ended", sync);
+    })();
+  </script>
+</body>
+</html>

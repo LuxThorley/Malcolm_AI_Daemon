@@ -57,6 +57,8 @@
   #define CLOSESOCK close
 #endif
 
+#include "resonance/resonance.h" /* 777.777 Hz symbolic module; never auto-plays, not called from main */
+
 /* ======================= CONFIG ======================= */
 #define LOG_FILE                 "malcolmai_daemon.log"
 #define LOG_MAX_BYTES            (5*1024*1024)
