@@ -6,7 +6,7 @@ Standard library only. Read-only: it hashes files in this checkout and reads the
 repository (no malcolmai_daemon.exe, no compiled C), NEVER scans or probes any network, and contacts only SENTINEL_URL (https).
 Dropped from the original daemon on purpose: LAN/subnet discovery, process snapshot, TPM/registry probe, firmware orchestrator, GUI.
 Fails closed: missing/short DAEMON_SYNC_KEY, non-https URL, bad response signature, skewed clock or any network error -> exit 1, nothing applied.
-Sends no secrets, hostnames, IPs or file contents; only hashes, a version, repo/commit/run ids and short redacted findings.
+Sends no secrets, hostnames, IPs or file contents; only hashes, a version, repo/commit/run ids, a labelled symbolic resonance field, and short redacted findings.
 Key: environment variable DAEMON_SYNC_KEY (>= 32 characters). Never logged.
 """
 import hashlib
@@ -26,6 +26,11 @@ KEY = os.environ.get("DAEMON_SYNC_KEY", "")
 SKEW = 300
 VERSION = "repo-cycle/1 (defensive port of daemon v11 logic)"
 ROOT = os.getcwd()
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+from resonance.resonance import resonance_field
+
 ALLOWED_DIRECTIVES = ("run_integrity_check", "send_heartbeat_now", "report_status")
 WATCHED = ("policy.json", "policy.sig", "malcolmai_daemon_fixed.c", "malcolmai_allin_daemon.c", "malcolmai_daemon.exe", "OmniGenesis_Sovereign.exe", "monitor_server.py")
 # risky-pattern codes (kept as codes in findings so the text is neutral): R1 private-range probing, R2 credentialed remote execution
@@ -129,16 +134,33 @@ def measure():
     return hashes, policy_hash, version, findings
 
 
+def build_heartbeat_payload(version, policy_hash, policy_version, platform, repo, commit, run_id, acked=None):
+    """HMAC body for POST /daemon/heartbeat. Adds resonance as a labelled field; existing keys unchanged."""
+    return {
+        "version": version,
+        "policy_hash": policy_hash if re.fullmatch(r"[0-9a-f]{64}", policy_hash or "") else "",
+        "policy_version": policy_version,
+        "platform": platform,
+        "repo": repo,
+        "commit": commit,
+        "run_id": run_id,
+        "acked": list(acked or []),
+        "resonance": resonance_field(),
+    }
+
+
 def main():
     if len(KEY) < 32 or not SENTINEL_URL.startswith("https://"):
         say("DAEMON_SYNC_KEY missing/short or URL not https: refusing to run (fail closed)")
         return 1
     t0 = time.time()
     hashes, phash, pver, findings = measure()
-    base = {"version": VERSION, "policy_hash": phash if re.fullmatch(r"[0-9a-f]{64}", phash) else "", "policy_version": pver,
-            "platform": "GitHub Actions " + platform.system(), "repo": os.environ.get("GITHUB_REPOSITORY", ""),
-            "commit": os.environ.get("GITHUB_SHA", ""), "run_id": os.environ.get("GITHUB_RUN_ID", "")}
-    hb = call("POST", "/daemon/heartbeat", dict(base, acked=[]))
+    base = build_heartbeat_payload(
+        VERSION, phash, pver, "GitHub Actions " + platform.system(),
+        os.environ.get("GITHUB_REPOSITORY", ""), os.environ.get("GITHUB_SHA", ""), os.environ.get("GITHUB_RUN_ID", ""),
+        acked=[],
+    )
+    hb = call("POST", "/daemon/heartbeat", base)
     if not hb or not hb.get("ok"):
         return 1
     info = call("GET", "/daemon/sync")

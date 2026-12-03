@@ -24,6 +24,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 import traceback
 
+from resonance.resonance import DIVINE_FREQUENCY_HZ, DIVINE_PERIOD_S, resonance_field
+
 # ===== Configuration =====
 PORT = 80  # must be 80 to receive daemon HTTP metrics (requires admin)
 BASE_DIR = Path(__file__).resolve().parent
@@ -31,6 +33,9 @@ BASE_DIR = Path(__file__).resolve().parent
 LOG_FILE = BASE_DIR / "malcolmai_daemon.log"
 METRICS_LOG = BASE_DIR / "metrics_log.jsonl"
 POLICY_FILE = BASE_DIR / "policy.json"
+
+# Resonance (symbolic): visible label only. This server never plays audio.
+RESONANCE = resonance_field()  # frequency_hz=DIVINE_FREQUENCY_HZ, label=symbolic
 
 # ===== Policy mapping (scope + domains) =====
 SCOPES = ["universal", "global", "local"]
@@ -1127,6 +1132,7 @@ class Handler(BaseHTTPRequestHandler):
                 "policy_summary": policy_summary,
                 "policy_timeline": policy_timeline,
                 "indicators": indicators,
+                "resonance": RESONANCE,  # symbolic label only; no audio
             }
             self._set_json()
             self.wfile.write(json.dumps(payload).encode("utf-8"))
