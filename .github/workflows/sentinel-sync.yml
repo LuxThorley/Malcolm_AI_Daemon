@@ -21,12 +21,14 @@ jobs:
   cycle:
     if: github.repository == 'LuxThorley/Malcolm_AI_Daemon'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - name: Checkout (no stored credentials)
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Retry-policy unit tests (pure, no network)
+        run: cd .sentinel && python3 -m unittest test_retry
       - name: Defensive cycle + signed heartbeat
         env:
           DAEMON_SYNC_KEY: ${{ secrets.DAEMON_SYNC_KEY }}
