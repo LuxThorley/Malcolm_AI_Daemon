@@ -20,6 +20,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import retry
 
 SENTINEL_URL = os.environ.get("SENTINEL_URL", "https://sentinel.malcolmai.live").rstrip("/")
 KEY = os.environ.get("DAEMON_SYNC_KEY", "")
@@ -49,29 +50,48 @@ def sign(method, path, ts, nonce, body):
 
 
 def call(method, path, payload=None):
+    """Signed request with up to retry.MAX_ATTEMPTS tries. Each try uses a FRESH timestamp and nonce (a retried nonce would be rejected as a replay).
+    Retries only network errors, 429 and 5xx; findings are deduplicated server-side (sha256 of kind+detail over 24 h) so a retry cannot double-count."""
     body = json.dumps(payload, separators=(",", ":")) if payload is not None else ""
-    ts, nonce = str(int(time.time())), secrets.token_urlsafe(24)
-    headers = {"X-Daemon-Ts": ts, "X-Daemon-Nonce": nonce, "X-Daemon-Sig": sign(method, path, ts, nonce, body), "User-Agent": "MalcolmDaemon/repo-cycle", "Accept": "application/json"}
-    if method == "POST":
-        headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(SENTINEL_URL + path, data=body.encode() if method == "POST" else None, headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            if not r.geturl().startswith(SENTINEL_URL + "/"):
-                raise ValueError("redirected away from Sentinel")
-            raw = r.read(65536).decode()
-            rts, rsig = r.headers.get("X-Sentinel-Ts", ""), r.headers.get("X-Sentinel-Sig", "")
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        say("request failed (HTTP/network): " + re.sub(r"\s+", " ", str(e))[:100])
+    for attempt in range(1, retry.MAX_ATTEMPTS + 1):
+        ts, nonce = str(int(time.time())), secrets.token_urlsafe(24)
+        headers = {"X-Daemon-Ts": ts, "X-Daemon-Nonce": nonce, "X-Daemon-Sig": sign(method, path, ts, nonce, body), "User-Agent": "MalcolmDaemon/repo-cycle", "Accept": "application/json"}
+        if method == "POST":
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(SENTINEL_URL + path, data=body.encode() if method == "POST" else None, headers=headers, method=method)
+        status, retry_after = None, None
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r:
+                if not r.geturl().startswith(SENTINEL_URL + "/"):
+                    say("redirected away from Sentinel: refusing")
+                    return None
+                raw = r.read(65536).decode()
+                rts, rsig = r.headers.get("X-Sentinel-Ts", ""), r.headers.get("X-Sentinel-Sig", "")
+        except urllib.error.HTTPError as e:
+            status, retry_after = e.code, e.headers.get("Retry-After") if e.headers else None
+            say("request failed: HTTP %d (attempt %d/%d)" % (status, attempt, retry.MAX_ATTEMPTS))
+            if status == 401:
+                say("401 = signature, nonce or clock-skew rejected; not retrying (check DAEMON_SYNC_KEY and runner clock)")
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            say("request failed (network): " + re.sub(r"\s+", " ", str(e))[:100] + " (attempt %d/%d)" % (attempt, retry.MAX_ATTEMPTS))
+            if retry.should_retry(network_error=True) and attempt < retry.MAX_ATTEMPTS:
+                time.sleep(retry.delay_seconds(attempt))
+                continue
+            return None
+        else:
+            want = hmac.new(KEY.encode(), "\n".join([rts, nonce, raw]).encode(), hashlib.sha256).hexdigest()
+            if not (rts.isdigit() and abs(time.time() - int(rts)) <= SKEW and hmac.compare_digest(want, rsig)):
+                say("response signature/timestamp INVALID: discarded")
+                return None
+            try:
+                return json.loads(raw)
+            except ValueError:
+                return None
+        if retry.should_retry(status) and attempt < retry.MAX_ATTEMPTS:
+            time.sleep(retry.delay_seconds(attempt, retry_after))
+            continue
         return None
-    want = hmac.new(KEY.encode(), "\n".join([rts, nonce, raw]).encode(), hashlib.sha256).hexdigest()
-    if not (rts.isdigit() and abs(time.time() - int(rts)) <= SKEW and hmac.compare_digest(want, rsig)):
-        say("response signature/timestamp INVALID: discarded")
-        return None
-    try:
-        return json.loads(raw)
-    except ValueError:
-        return None
+    return None
 
 
 def sha256_file(path):
