@@ -1,0 +1,34 @@
+# Malcolm AI daemon -> Malcolm Sentinel: defensive-only heartbeat (STAGED, not yet pushed).
+# Runs a short, read-only integrity cycle on a GitHub-hosted Ubuntu runner and posts an HMAC-signed heartbeat/findings to
+# https://sentinel.malcolmai.live/daemon/*. It never runs malcolmai_daemon.exe or the C source, never scans any network,
+# and has no inbound access. Needs the Actions secret DAEMON_SYNC_KEY (set by the owner; never printed).
+# Cost: ~1 billed minute per run, hourly = ~720 min/month. Public repo: free. If the repo is ever made private: 2000 free min/month.
+name: Sentinel sync (defensive)
+
+on:
+  schedule:
+    - cron: "23 * * * *"      # hourly, off the :00 peak. Scheduled runs pause after 60 days without repo activity (GitHub rule).
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sentinel-sync
+  cancel-in-progress: false
+
+jobs:
+  cycle:
+    if: github.repository == 'LuxThorley/Malcolm_AI_Daemon'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout (no stored credentials)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Defensive cycle + signed heartbeat
+        env:
+          DAEMON_SYNC_KEY: ${{ secrets.DAEMON_SYNC_KEY }}
+          SENTINEL_URL: https://sentinel.malcolmai.live
+        run: python3 .sentinel/sentinel_cycle.py
